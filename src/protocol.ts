@@ -2,13 +2,24 @@ export type AgentId = 'antigravity' | 'claude' | 'cursor' | 'opencode' | 'gemini
 
 export type ManagedAgentId = Exclude<AgentId, 'antigravity'>
 
+export type AgentDetailCode =
+  | 'antigravity.missing'
+  | 'antigravity.enabled'
+  | 'antigravity.disabled'
+  | 'claude.configured'
+  | 'cursor.configured'
+  | 'opencode.configured'
+  | 'gemini.configured'
+  | 'codex.configured'
+  | 'not_configured'
+
 export type AgentStatus = {
   id: AgentId
   name: string
   installed: boolean
   enabled: boolean
   configPath: string
-  detail: string
+  detailCode: AgentDetailCode
   supportsLosslessToggle: boolean
 }
 
@@ -93,13 +104,16 @@ export type ActionResult = {
 
 declare module 'orca' {
   interface PluginRequests {
-    'rtk.getState': { input?: { force?: boolean }; output: RtkSnapshot }
-    'rtk.toggleAntigravity': { input?: { enabled?: boolean }; output: ActionResult }
-    'rtk.toggleAgent': {
-      input: { agent: ManagedAgentId; enabled: boolean }
+    'rtk.getState': { input?: { force?: boolean; locale?: string }; output: RtkSnapshot }
+    'rtk.toggleAntigravity': {
+      input?: { enabled?: boolean; locale?: string }
       output: ActionResult
     }
-    'rtk.resetStats': { output: ActionResult }
+    'rtk.toggleAgent': {
+      input: { agent: ManagedAgentId; enabled: boolean; locale?: string }
+      output: ActionResult
+    }
+    'rtk.resetStats': { input?: { locale?: string }; output: ActionResult }
   }
   interface PluginPanelEvents {
     'rtk.updated': RtkSnapshot

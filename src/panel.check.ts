@@ -11,7 +11,7 @@ function makeAgents(agyEnabled: boolean): AgentStatus[] {
       installed: true,
       enabled: agyEnabled,
       configPath: '~/.gemini/config/plugins/rtk/hooks.json',
-      detail: agyEnabled ? 'hooks.json 已开启' : 'hooks.json 已暂停',
+      detailCode: agyEnabled ? 'antigravity.enabled' : 'antigravity.disabled',
       supportsLosslessToggle: true
     },
     {
@@ -20,7 +20,7 @@ function makeAgents(agyEnabled: boolean): AgentStatus[] {
       installed: false,
       enabled: false,
       configPath: '~/.claude/settings.json',
-      detail: '未配置',
+      detailCode: 'not_configured',
       supportsLosslessToggle: false
     },
     {
@@ -29,7 +29,7 @@ function makeAgents(agyEnabled: boolean): AgentStatus[] {
       installed: true,
       enabled: true,
       configPath: '~/.cursor/hooks.json',
-      detail: '已注册 hooks.json',
+      detailCode: 'cursor.configured',
       supportsLosslessToggle: false
     },
     {
@@ -38,7 +38,7 @@ function makeAgents(agyEnabled: boolean): AgentStatus[] {
       installed: true,
       enabled: true,
       configPath: '~/.config/opencode/plugins/rtk.ts',
-      detail: '已安装 rtk.ts 插件',
+      detailCode: 'opencode.configured',
       supportsLosslessToggle: false
     },
     {
@@ -47,7 +47,7 @@ function makeAgents(agyEnabled: boolean): AgentStatus[] {
       installed: true,
       enabled: true,
       configPath: '~/.gemini/settings.json',
-      detail: '已配置 BeforeTool Hook',
+      detailCode: 'gemini.configured',
       supportsLosslessToggle: false
     },
     {
@@ -56,7 +56,7 @@ function makeAgents(agyEnabled: boolean): AgentStatus[] {
       installed: true,
       enabled: true,
       configPath: '~/.codex/hooks.json',
-      detail: '已注册 PreToolUse Hook',
+      detailCode: 'codex.configured',
       supportsLosslessToggle: false
     }
   ]
@@ -194,7 +194,7 @@ const missingSnapshot: RtkSnapshot = {
     ...a,
     installed: false,
     enabled: false,
-    detail: '未配置'
+    detailCode: a.id === 'antigravity' ? 'antigravity.missing' : 'not_configured'
   })),
   stats: null,
   statsError: '未检测到 rtk 可执行文件',
@@ -203,25 +203,46 @@ const missingSnapshot: RtkSnapshot = {
   notice: null
 }
 
+const missingSnapshotEn: RtkSnapshot = {
+  ...missingSnapshot,
+  statsError: 'rtk binary not found'
+}
+
 export default defineCheck({
   activeWithStats: {
+    settings: { language: 'zh' },
+    requests: {
+      'rtk.getState': () => activeSnapshot
+    }
+  },
+  activeWithStatsEn: {
+    settings: { language: 'en' },
     requests: {
       'rtk.getState': () => activeSnapshot
     }
   },
   emptyStats: {
+    settings: { language: 'zh' },
     requests: {
       'rtk.getState': () => emptySnapshot
     }
   },
   disabled: {
+    settings: { language: 'zh' },
     requests: {
       'rtk.getState': () => disabledSnapshot
     }
   },
   rtkMissing: {
+    settings: { language: 'zh' },
     requests: {
       'rtk.getState': () => missingSnapshot
+    }
+  },
+  rtkMissingEn: {
+    settings: { language: 'en' },
+    requests: {
+      'rtk.getState': () => missingSnapshotEn
     }
   }
 })

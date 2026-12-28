@@ -29,11 +29,12 @@
   - Total tokens saved, average compression ratio, optimized command count & average latency, and raw vs. compressed token totals.
   - Interactive breakdown tabs: **Daily**, **Weekly**, **Command Ranking**, and **Recent Interceptions**.
   - Manual refresh and two-step confirmed statistics reset (`rtk gain --reset --yes`).
-- **Live Status Bar Indicator**: Always-on status bar telemetry (`RTK ON · 省 12.4K (76%)` / `RTK OFF` / `RTK 未安装`) with configurable background refresh interval (`refreshIntervalSeconds`, `10–300s`, default `30s`).
+- **Bilingual Adaptive UI (English & 简体中文)**: Automatically follows Orca's UI language (`env.locale`) and system locale across the sidebar panel, status bar, and notifications, with an optional `language` setting (`auto` / `zh` / `en`, default `auto`) in Orca Settings for manual override.
+- **Live Status Bar Indicator**: Always-on status bar telemetry (`RTK ON · 12.4K saved (76%)` / `RTK OFF` / `RTK Missing`, or `RTK ON · 省 12.4K (76%)` / `RTK 未安装` in Chinese) with configurable background refresh interval (`refreshIntervalSeconds`, `10–300s`, default `30s`).
 - **Command Palette Actions**:
-  - `RTK: 切换 Antigravity RTK 开关` (`rtk.toggleAntigravity`)
-  - `RTK: 刷新 RTK 用量统计` (`rtk.refresh`)
-  - `RTK: 打开 RTK Manager 面板` (`rtk.openPanel`)
+  - `RTK: Toggle Antigravity` (`rtk.toggleAntigravity`)
+  - `RTK: Refresh Token Savings` (`rtk.refresh`)
+  - `RTK: Open RTK Manager` (`rtk.openPanel`)
 
 ### Screenshots
 
@@ -77,8 +78,8 @@ RTK Manager follows the principle of least privilege:
 | Declaration | Why It Is Needed |
 | --- | --- |
 | `execution: "trusted-worker"` | Runs a local Node.js plugin worker to execute the local `rtk` binary (`rtk --version`, `rtk gain`, `rtk init`) and perform lossless JSON edits to `~/.gemini/config/plugins/rtk/hooks.json` and agent hook files. |
-| `storage:own` | Persists the plugin's own cached snapshot and lightweight state inside its isolated plugin storage directory. |
-| `settings:own` | Reads the user's `refreshIntervalSeconds` preference configured in Orca Settings. |
+| `storage:own` | Persists the plugin's own cached snapshot, last observed Orca locale, and lightweight state inside its isolated plugin storage directory. |
+| `settings:own` | Reads the user's `language` (`auto` / `zh` / `en`) and `refreshIntervalSeconds` preferences configured in Orca Settings. |
 | `notifications:show` | Displays clear desktop notifications labeled with `RTK Manager` when toggles, installs, or resets complete (or fail). |
 
 - **No remote network calls**: All telemetry and hook changes happen 100% locally on your machine.
@@ -143,11 +144,12 @@ When you are ready to publish this repository to the Orca Community Plugins dire
   - 累计节省 Token、平均压缩率、已优化命令次数与平均耗时、原始/压缩后 Token 对比。
   - 支持 **每日**、**每周**、**命令排行**、**最近拦截** 四个明细视图。
   - 支持手动刷新与带二次确认的统计重置（`rtk gain --reset --yes`）。
-- **底部状态栏常驻监控**：实时显示 `RTK ON · 省 12.4K (76%)` / `RTK OFF` / `RTK 未安装`，支持在设置中自定义后台刷新周期（`refreshIntervalSeconds`，10–300 秒，默认 30 秒）。
+- **中英文自适应（i18n）**：面板、底部状态栏与桌面通知自动跟随 Orca 界面语言（`env.locale`）与系统语言切换，也可在 Orca 插件设置中通过 `language`（`auto` / `zh` / `en`，默认 `auto`）手动固定中文或英文。
+- **底部状态栏常驻监控**：实时显示 `RTK ON · 省 12.4K (76%)` / `RTK OFF` / `RTK 未安装`（英文模式下为 `RTK ON · 12.4K saved (76%)` / `RTK Missing`），支持在设置中自定义后台刷新周期（`refreshIntervalSeconds`，10–300 秒，默认 30 秒）。
 - **命令面板快捷操作**：
-  - `RTK: 切换 Antigravity RTK 开关`
-  - `RTK: 刷新 RTK 用量统计`
-  - `RTK: 打开 RTK Manager 面板`
+  - `RTK: Toggle Antigravity`（`rtk.toggleAntigravity`）
+  - `RTK: Refresh Token Savings`（`rtk.refresh`）
+  - `RTK: Open RTK Manager`（`rtk.openPanel`）
 
 ### 前置要求
 
@@ -178,8 +180,8 @@ rtk --version
 | 声明项 | 用途说明 |
 | --- | --- |
 | `execution: "trusted-worker"` | 在独立 Node.js 插件进程中调用本机 `rtk` 命令（查询版本、统计与初始化）并读写本机 Agent 的 RTK Hook 配置文件。 |
-| `storage:own` | 仅在插件专属存储目录中保存自身的状态缓存。 |
-| `settings:own` | 读取用户在 Orca 设置中配置的自动刷新间隔（`refreshIntervalSeconds`）。 |
+| `storage:own` | 仅在插件专属存储目录中保存自身的状态缓存与最近一次界面语言记录。 |
+| `settings:own` | 读取用户在 Orca 设置中配置的显示语言（`language`）与自动刷新间隔（`refreshIntervalSeconds`）。 |
 | `notifications:show` | 在开关切换、Agent 安装/卸载或重置统计完成后，发送带插件标识的桌面通知提示。 |
 
 - **纯本地运行，零外部网络请求**。

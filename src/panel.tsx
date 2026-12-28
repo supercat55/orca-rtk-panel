@@ -7,6 +7,7 @@ import {
   Card,
   Collapsible,
   EmptyState,
+  env,
   Grid,
   Heading,
   IconButton,
@@ -18,6 +19,7 @@ import {
   Row,
   Separator,
   set,
+  settings,
   Skeleton,
   Stack,
   Switch,
@@ -30,7 +32,18 @@ import {
   type TableRow
 } from 'orca'
 import { formatPercent, formatTokens } from './format.ts'
+import {
+  formatAgentDetail,
+  getMessages,
+  normalizeLanguageSetting,
+  resolveLanguage,
+  type LanguageSetting,
+  type Messages,
+  type ResolvedLanguage
+} from './i18n.ts'
 import type { AgentStatus, ManagedAgentId, RtkSnapshot } from './protocol.ts'
+
+const SETTING_LANGUAGE = 'language'
 
 const snapshotAtom = atom<RtkSnapshot | null>(null)
 const loadingAtom = atom<boolean>(true)
@@ -40,21 +53,39 @@ const confirmResetAtom = atom<boolean>(false)
 const activeTabAtom = atom('activeStatsTab', 'daily', { persist: 'plugin' })
 const noticeAtom = atom<string | null>(null)
 const errorAtom = atom<string | null>(null)
+const languageSettingAtom = atom<LanguageSetting>('auto')
 
 function extractErrorMessage(err: unknown): string {
   if (err instanceof Error && err.message) return err.message
   return String(err)
 }
 
+function currentLanguage(): ResolvedLanguage {
+  return resolveLanguage(read(languageSettingAtom), env.locale)
+}
+
+async function syncLanguageSetting(): Promise<void> {
+  try {
+    const raw = await settings.get(SETTING_LANGUAGE)
+    set(languageSettingAtom, normalizeLanguageSetting(raw))
+  } catch {
+    set(languageSettingAtom, 'auto')
+  }
+}
+
 async function fetchState(): Promise<void> {
   set(refreshingAtom, true)
   set(errorAtom, null)
   try {
-    const data = await plugin.request('rtk.getState', { force: true })
+    const data = await plugin.request('rtk.getState', {
+      force: true,
+      locale: env.locale
+    })
     set(snapshotAtom, data)
     if (data.notice) set(noticeAtom, data.notice)
   } catch (err: unknown) {
-    set(errorAtom, `加载状态失败：${extractErrorMessage(err)}`)
+    const t = getMessages(currentLanguage())
+    set(errorAtom, t.loadStateFailed(extractErrorMessage(err)))
   } finally {
     set(loadingAtom, false)
     set(refreshingAtom, false)
@@ -65,7 +96,10 @@ async function handleAntigravityToggle(nextEnabled: boolean): Promise<void> {
   set(busyKeyAtom, 'antigravity')
   set(errorAtom, null)
   try {
-    const res = await plugin.request('rtk.toggleAntigravity', { enabled: nextEnabled })
+    const res = await plugin.request('rtk.toggleAntigravity', {
+      enabled: nextEnabled,
+      locale: env.locale
+    })
     set(snapshotAtom, res.snapshot)
     set(noticeAtom, res.message)
   } catch (err: unknown) {
@@ -79,7 +113,11 @@ async function handleManagedAgentToggle(agent: ManagedAgentId, nextEnabled: bool
   set(busyKeyAtom, agent)
   set(errorAtom, null)
   try {
-    const res = await plugin.request('rtk.toggleAgent', { agent, enabled: nextEnabled })
+    const res = await plugin.request('rtk.toggleAgent', {
+      agent,
+      enabled: nextEnabled,
+      locale: env.locale
+    })
     set(snapshotAtom, res.snapshot)
     set(noticeAtom, res.message)
   } catch (err: unknown) {
@@ -93,7 +131,9 @@ async function handleConfirmReset(): Promise<void> {
   set(busyKeyAtom, 'reset')
   set(errorAtom, null)
   try {
-    const res = await plugin.request('rtk.resetStats')
+    const res = await plugin.request('rtk.resetStats', {
+      locale: env.locale
+    })
     set(snapshotAtom, res.snapshot)
     set(noticeAtom, res.message)
     set(confirmResetAtom, false)
@@ -106,42 +146,56 @@ async function handleConfirmReset(): Promise<void> {
 
 export function setup(ctx: PanelContext): void {
   ctx.subscriptions.push(
+    settings.onDidChange((change) => {
+      if (change.key === SETTING_LANGUAGE) {
+        void syncLanguageSetting()
+      }
+    }),
     plugin.on('rtk.updated', (next) => {
       set(snapshotAtom, next)
       set(loadingAtom, false)
       if (next.notice) set(noticeAtom, next.notice)
     })
   )
+  void syncLanguageSetting()
   void fetchState()
 }
 
-const DAILY_COLUMNS: readonly TableColumn[] = [
-  { key: 'date', label: '日期', width: 'sm' },
-  { key: 'commands', label: '次数', align: 'end', width: 'xs' },
-  { key: 'saved', label: '节省', align: 'end', width: 'sm' },
-  { key: 'pct', label: '压缩率', align: 'end', width: 'xs' }
-]
+function getDailyColumns(t: Messages): readonly TableColumn[] {
+  return [
+    { key: 'date', label: t.colDate, width: 'sm' },
+    { key: 'commands', label: t.colRuns, align: 'end', width: 'xs' },
+    { key: 'saved', label: t.colSaved, align: 'end', width: 'sm' },
+    { key: 'pct', label: t.colRatio, align: 'end', width: 'xs' }
+  ]
+}
 
-const WEEKLY_COLUMNS: readonly TableColumn[] = [
-  { key: 'week', label: '周期', width: 'md' },
-  { key: 'commands', label: '次数', align: 'end', width: 'xs' },
-  { key: 'saved', label: '节省', align: 'end', width: 'sm' },
-  { key: 'pct', label: '压缩率', align: 'end', width: 'xs' }
-]
+function getWeeklyColumns(t: Messages): readonly TableColumn[] {
+  return [
+    { key: 'week', label: t.colWeek, width: 'md' },
+    { key: 'commands', label: t.colRuns, align: 'end', width: 'xs' },
+    { key: 'saved', label: t.colSaved, align: 'end', width: 'sm' },
+    { key: 'pct', label: t.colRatio, align: 'end', width: 'xs' }
+  ]
+}
 
-const RANKING_COLUMNS: readonly TableColumn[] = [
-  { key: 'command', label: '命令', minWidth: 'sm' },
-  { key: 'count', label: '次数', align: 'end', width: 'xs' },
-  { key: 'saved', label: '节省', align: 'end', width: 'sm' },
-  { key: 'pct', label: '压缩率', align: 'end', width: 'xs', hideBelow: 'sm' }
-]
+function getRankingColumns(t: Messages): readonly TableColumn[] {
+  return [
+    { key: 'command', label: t.colCommand, minWidth: 'sm' },
+    { key: 'count', label: t.colRuns, align: 'end', width: 'xs' },
+    { key: 'saved', label: t.colSaved, align: 'end', width: 'sm' },
+    { key: 'pct', label: t.colRatio, align: 'end', width: 'xs', hideBelow: 'sm' }
+  ]
+}
 
-const RECENT_COLUMNS: readonly TableColumn[] = [
-  { key: 'command', label: '命令', minWidth: 'sm' },
-  { key: 'tokens', label: '原→压', align: 'end', width: 'sm', hideBelow: 'sm' },
-  { key: 'saved', label: '节省', align: 'end', width: 'xs' },
-  { key: 'time', label: '时间', align: 'end', width: 'sm' }
-]
+function getRecentColumns(t: Messages): readonly TableColumn[] {
+  return [
+    { key: 'command', label: t.colCommand, minWidth: 'sm' },
+    { key: 'tokens', label: t.colTokens, align: 'end', width: 'sm', hideBelow: 'sm' },
+    { key: 'saved', label: t.colSaved, align: 'end', width: 'xs' },
+    { key: 'time', label: t.colTime, align: 'end', width: 'sm' }
+  ]
+}
 
 function MetricTile(props: {
   label: string
@@ -169,7 +223,9 @@ function MetricTile(props: {
 function renderManagedAgentRow(
   agent: AgentStatus,
   rtkAvailable: boolean,
-  busyKey: string | null
+  busyKey: string | null,
+  lang: ResolvedLanguage,
+  t: Messages
 ) {
   const isBusy = busyKey !== null
   const agentId = agent.id as ManagedAgentId
@@ -178,23 +234,27 @@ function renderManagedAgentRow(
     <ListItem
       key={agent.id}
       title={agent.name}
-      description={agent.detail}
+      description={formatAgentDetail(agent.detailCode, lang)}
       icon="bot"
     >
       <Row gap="xs" align="center" justify="end">
         <Badge tone={agent.enabled ? 'success' : 'neutral'}>
-          {agent.enabled ? '已启用' : '未安装'}
+          {agent.enabled ? t.agentStatusEnabled : t.agentStatusNotInstalled}
         </Badge>
         <Button
           key={`agent-toggle-${agent.id}`}
           size="xs"
           variant={agent.enabled ? 'ghost' : 'outline'}
           tone={agent.enabled ? 'danger' : 'accent'}
-          tooltip={`为 ${agent.name} ${agent.enabled ? '卸载' : '安装'} RTK`}
+          tooltip={t.agentActionTooltip(agent.name, agent.enabled)}
           disabled={!rtkAvailable || isBusy}
           onPress={() => handleManagedAgentToggle(agentId, nextEnabled)}
         >
-          {busyKey === agent.id ? '处理中…' : agent.enabled ? '卸载' : '安装'}
+          {busyKey === agent.id
+            ? t.agentWorking
+            : agent.enabled
+              ? t.agentUninstall
+              : t.agentInstall}
         </Button>
       </Row>
     </ListItem>
@@ -210,16 +270,20 @@ export default function Panel() {
   const activeTab = read(activeTabAtom)
   const notice = read(noticeAtom)
   const error = read(errorAtom)
+  const languageSetting = read(languageSettingAtom)
+
+  const lang = resolveLanguage(languageSetting, env.locale)
+  const t = getMessages(lang)
 
   if (loading && snapshot === null) {
     return (
       <Stack gap="md">
         <Row justify="between" align="center">
           <Heading level={2}>RTK Manager</Heading>
-          <Badge tone="neutral">加载中</Badge>
+          <Badge tone="neutral">{t.loading}</Badge>
         </Row>
-        <Skeleton shape="block" label="正在读取 RTK 状态与用量统计" />
-        <Skeleton shape="text" lines={3} label="正在加载 Agent 列表" />
+        <Skeleton shape="block" label={t.loadingStateLabel} />
+        <Skeleton shape="text" lines={3} label={t.loadingAgentsLabel} />
       </Stack>
     )
   }
@@ -232,7 +296,11 @@ export default function Panel() {
   const summary = stats?.summary ?? null
 
   const headerTone = !rtkAvailable ? 'warning' : agy?.enabled ? 'success' : 'neutral'
-  const headerStatus = !rtkAvailable ? '未安装' : agy?.enabled ? '已开启' : '已关闭'
+  const headerStatus = !rtkAvailable
+    ? t.statusNotInstalled
+    : agy?.enabled
+      ? t.statusEnabled
+      : t.statusDisabled
 
   const dailyRows: TableRow[] = (stats?.daily ?? []).map((item) => ({
     key: item.date,
@@ -286,8 +354,8 @@ export default function Panel() {
         </Row>
         <IconButton
           icon="refresh"
-          label="手动刷新"
-          tooltip="立即刷新 RTK 状态与统计"
+          label={t.refreshLabel}
+          tooltip={t.refreshTooltip}
           variant="ghost"
           size="sm"
           disabled={refreshing || busyKey !== null}
@@ -299,50 +367,49 @@ export default function Panel() {
         <Row justify="between" align="center" wrap>
           <Text size="xs" muted>
             {snapshot.rtkVersion ? `${snapshot.rtkVersion} · ` : ''}
-            刷新周期 {snapshot.refreshIntervalSeconds}s
+            {t.refreshIntervalText(snapshot.refreshIntervalSeconds)}
           </Text>
           <Text size="xs" muted>
-            更新于 <RelativeTime at={snapshot.updatedAt} format="short" muted />
+            {t.updatedAtPrefix}
+            <RelativeTime at={snapshot.updatedAt} format="short" muted />
           </Text>
         </Row>
       ) : null}
 
       {error ? (
-        <Callout tone="danger" title="操作失败" icon="error">
+        <Callout tone="danger" title={t.errorTitle} icon="error">
           <Text size="xs">{error}</Text>
         </Callout>
       ) : null}
 
       {notice ? (
-        <Callout tone="accent" title="状态提示" icon="info">
+        <Callout tone="accent" title={t.noticeTitle} icon="info">
           <Row justify="between" align="center" gap="xs">
             <Text size="xs">{notice}</Text>
             <Button size="xs" variant="ghost" onPress={() => set(noticeAtom, null)}>
-              知道了
+              {t.dismiss}
             </Button>
           </Row>
         </Callout>
       ) : null}
 
       {!rtkAvailable ? (
-        <Callout tone="warning" title="未检测到 RTK" icon="warning">
+        <Callout tone="warning" title={t.rtkMissingTitle} icon="warning">
           <Stack gap="xs">
-            <Text size="xs">
-              未在 /opt/homebrew/bin/rtk、/usr/local/bin/rtk 或 PATH 中找到 rtk 可执行文件。
-            </Text>
+            <Text size="xs">{t.rtkMissingBody}</Text>
             <Text size="xs" muted>
-              请先安装 rtk（如 brew install rtk），完成后点击右上角刷新按钮。
+              {t.rtkMissingHint}
             </Text>
           </Stack>
         </Callout>
       ) : null}
 
-      <Card title="RTK 开关控制" description="管理各编码 Agent 的命令拦截与压缩插件">
+      <Card title={t.controlsTitle} description={t.controlsDescription}>
         <Stack gap="sm">
           <Box padding="sm" border={agy?.enabled ? 'success' : true} radius="md" gap="xs">
             <Row justify="between" align="center" gap="sm">
               <Switch
-                label="Antigravity（主开关）"
+                label={t.antigravitySwitchLabel}
                 checked={agy?.enabled ?? false}
                 disabled={busyKey !== null || (!agy?.installed && !rtkAvailable)}
                 onChange={(checked) => {
@@ -350,56 +417,60 @@ export default function Panel() {
                 }}
               />
               <Badge tone={agy?.enabled ? 'success' : agy?.installed ? 'neutral' : 'warning'}>
-                {agy?.enabled ? '已开启' : agy?.installed ? '已关闭' : '未安装'}
+                {agy?.enabled
+                  ? t.statusEnabled
+                  : agy?.installed
+                    ? t.statusDisabled
+                    : t.statusNotInstalled}
               </Badge>
             </Row>
             <Text size="xs" muted>
-              {agy?.installed
-                ? '直接读写 hooks.json 无损秒切 · 切换后新会话或重开会话生效'
-                : '首次开启将自动初始化插件并加固绝对路径 · 新会话生效'}
+              {agy?.installed ? t.antigravityInstalledDesc : t.antigravityUninstalledDesc}
             </Text>
           </Box>
 
           <Collapsible
-            title={`其他 Agent（${enabledOtherCount}/${otherAgents.length} 已启用）`}
-            description="Claude Code、Cursor、OpenCode、Gemini CLI、Codex"
+            title={t.otherAgentsTitle(enabledOtherCount, otherAgents.length)}
+            description={t.otherAgentsDescription}
             defaultOpen
           >
-            <List label="其他 Agent RTK 状态">
-              {otherAgents.map((agent) => renderManagedAgentRow(agent, rtkAvailable, busyKey))}
+            <List label={t.otherAgentsListLabel}>
+              {otherAgents.map((agent) =>
+                renderManagedAgentRow(agent, rtkAvailable, busyKey, lang, t)
+              )}
             </List>
           </Collapsible>
         </Stack>
       </Card>
 
-      <Card title="Token 节省用量看板" description="实时统计 RTK 拦截压缩后的 Token 节省收益">
+      <Card title={t.dashboardTitle} description={t.dashboardDescription}>
         <Stack gap="sm">
           {snapshot?.statsError && rtkAvailable ? (
-            <Callout tone="warning" title="统计暂不可用" icon="warning">
+            <Callout tone="warning" title={t.statsUnavailableTitle} icon="warning">
               <Text size="xs">{snapshot.statsError}</Text>
             </Callout>
           ) : null}
 
           <Grid columns={2} gap="sm">
             <MetricTile
-              label="累计节省 Token"
+              label={t.kpiSavedLabel}
               value={summary ? formatTokens(summary.totalSaved) : '0'}
               tone={summary && summary.totalSaved > 0 ? 'success' : 'neutral'}
             />
             <MetricTile
-              label="平均压缩率"
+              label={t.kpiAvgSavingsLabel}
               value={summary ? formatPercent(summary.avgSavingsPct) : '0%'}
               tone={summary && summary.avgSavingsPct > 0 ? 'accent' : 'neutral'}
             />
             <MetricTile
-              label="已优化命令"
-              value={summary ? `${summary.totalCommands} 次` : '0 次'}
+              label={t.kpiCommandsLabel}
+              value={summary ? t.kpiCommandsValue(summary.totalCommands) : t.kpiCommandsValue(0)}
               sub={
-                summary && summary.avgTimeMs > 0 ? `平均耗时 ${summary.avgTimeMs}ms` : undefined
+                summary && summary.avgTimeMs > 0 ? t.kpiAvgTimeSub(summary.avgTimeMs) : undefined
               }
             />
             <MetricTile
-              label="原始 / 压缩后"
+              label={t.kpiRawCompressedLabel}
               value={
                 summary
                   ? `${formatTokens(summary.totalInput)} / ${formatTokens(summary.totalOutput)}`
@@ -410,55 +481,55 @@ export default function Panel() {
 
           {!rtkAvailable ? (
             <EmptyState
-              title="尚未安装 RTK"
-              description="安装并启用 RTK 后，此处将实时展示每日/每周节省趋势与命令排行。"
+              title={t.emptyMissingTitle}
+              description={t.emptyMissingDescription}
               icon="zap"
             />
           ) : !summary || summary.totalCommands === 0 ? (
             <EmptyState
-              title="暂无 Token 节省统计"
-              description="启用 RTK 并在新会话中执行终端命令后，统计数据将自动汇集于此。"
+              title={t.emptyStatsTitle}
+              description={t.emptyStatsDescription}
               icon="bar-chart-3"
             />
           ) : (
             <Tabs
-              label="统计明细视图"
+              label={t.statsTabsLabel}
               value={activeTab}
               onChange={(value) => set(activeTabAtom, value)}
             >
-              <Tab value="daily" label="每日" icon="calendar">
+              <Tab value="daily" label={t.tabDaily} icon="calendar">
                 <Table
-                  label="每日节省统计"
-                  columns={DAILY_COLUMNS}
+                  label={t.tableDailyLabel}
+                  columns={getDailyColumns(t)}
                   rows={dailyRows}
-                  emptyText="暂无每日数据"
+                  emptyText={t.emptyDailyText}
                   maxHeight="md"
                 />
               </Tab>
-              <Tab value="weekly" label="每周" icon="bar-chart-3">
+              <Tab value="weekly" label={t.tabWeekly} icon="bar-chart-3">
                 <Table
-                  label="每周节省统计"
-                  columns={WEEKLY_COLUMNS}
+                  label={t.tableWeeklyLabel}
+                  columns={getWeeklyColumns(t)}
                   rows={weeklyRows}
-                  emptyText="暂无每周数据"
+                  emptyText={t.emptyWeeklyText}
                   maxHeight="md"
                 />
               </Tab>
-              <Tab value="ranking" label="命令排行" icon="activity">
+              <Tab value="ranking" label={t.tabRanking} icon="activity">
                 <Table
-                  label="按命令分组节省排行"
-                  columns={RANKING_COLUMNS}
+                  label={t.tableRankingLabel}
+                  columns={getRankingColumns(t)}
                   rows={rankingRows}
-                  emptyText="暂无命令排行"
+                  emptyText={t.emptyRankingText}
                   maxHeight="md"
                 />
               </Tab>
-              <Tab value="recent" label="最近拦截" icon="terminal">
+              <Tab value="recent" label={t.tabRecent} icon="terminal">
                 <Table
-                  label="最近拦截命令记录"
-                  columns={RECENT_COLUMNS}
+                  label={t.tableRecentLabel}
+                  columns={getRecentColumns(t)}
                   rows={recentRows}
-                  emptyText="暂无拦截记录"
+                  emptyText={t.emptyRecentText}
                   maxHeight="md"
                 />
               </Tab>
@@ -468,11 +539,9 @@ export default function Panel() {
           <Separator />
 
           {confirmReset ? (
-            <Callout tone="warning" title="确认重置全部统计？" icon="warning">
+            <Callout tone="warning" title={t.confirmResetTitle} icon="warning">
               <Stack gap="xs">
-                <Text size="xs">
-                  此操作将调用 rtk gain --reset --yes 清空所有历史节省数据，且不可撤销。
-                </Text>
+                <Text size="xs">{t.confirmResetBody}</Text>
                 <Row gap="xs">
                   <Button
                     size="xs"
@@ -480,7 +549,7 @@ export default function Panel() {
                     disabled={busyKey !== null}
                     onPress={handleConfirmReset}
                   >
-                    {busyKey === 'reset' ? '重置中…' : '确认重置'}
+                    {busyKey === 'reset' ? t.resettingAction : t.confirmResetAction}
                   </Button>
                   <Button
                     size="xs"
@@ -488,7 +557,7 @@ export default function Panel() {
                     disabled={busyKey !== null}
                     onPress={() => set(confirmResetAtom, false)}
                   >
-                    取消
+                    {t.cancel}
                   </Button>
                 </Row>
               </Stack>
@@ -502,17 +571,19 @@ export default function Panel() {
                 disabled={refreshing || busyKey !== null}
                 onPress={fetchState}
               >
-                {refreshing ? '刷新中…' : '手动刷新'}
+                {refreshing ? t.refreshing : t.manualRefresh}
               </Button>
               <Button
                 size="sm"
                 variant="outline"
                 tone="danger"
                 icon="delete"
-                disabled={!rtkAvailable || busyKey !== null || !summary || summary.totalCommands === 0}
+                disabled={
+                  !rtkAvailable || busyKey !== null || !summary || summary.totalCommands === 0
+                }
                 onPress={() => set(confirmResetAtom, true)}
               >
-                重置统计
+                {t.resetStats}
               </Button>
             </Row>
           )}

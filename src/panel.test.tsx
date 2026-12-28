@@ -18,7 +18,7 @@ function buildAgents(agyEnabled: boolean, claudeEnabled = false): AgentStatus[] 
       installed: true,
       enabled: agyEnabled,
       configPath: '~/.gemini/config/plugins/rtk/hooks.json',
-      detail: agyEnabled ? 'hooks.json 已开启' : 'hooks.json 已暂停',
+      detailCode: agyEnabled ? 'antigravity.enabled' : 'antigravity.disabled',
       supportsLosslessToggle: true
     },
     {
@@ -27,7 +27,7 @@ function buildAgents(agyEnabled: boolean, claudeEnabled = false): AgentStatus[] 
       installed: claudeEnabled,
       enabled: claudeEnabled,
       configPath: '~/.claude/settings.json',
-      detail: claudeEnabled ? '已配置 PreToolUse Hook' : '未配置',
+      detailCode: claudeEnabled ? 'claude.configured' : 'not_configured',
       supportsLosslessToggle: false
     },
     {
@@ -36,7 +36,7 @@ function buildAgents(agyEnabled: boolean, claudeEnabled = false): AgentStatus[] 
       installed: true,
       enabled: true,
       configPath: '~/.cursor/hooks.json',
-      detail: '已注册 hooks.json',
+      detailCode: 'cursor.configured',
       supportsLosslessToggle: false
     },
     {
@@ -45,7 +45,7 @@ function buildAgents(agyEnabled: boolean, claudeEnabled = false): AgentStatus[] 
       installed: true,
       enabled: true,
       configPath: '~/.config/opencode/plugins/rtk.ts',
-      detail: '已安装 rtk.ts 插件',
+      detailCode: 'opencode.configured',
       supportsLosslessToggle: false
     },
     {
@@ -54,7 +54,7 @@ function buildAgents(agyEnabled: boolean, claudeEnabled = false): AgentStatus[] 
       installed: true,
       enabled: true,
       configPath: '~/.gemini/settings.json',
-      detail: '已配置 BeforeTool Hook',
+      detailCode: 'gemini.configured',
       supportsLosslessToggle: false
     },
     {
@@ -63,7 +63,7 @@ function buildAgents(agyEnabled: boolean, claudeEnabled = false): AgentStatus[] 
       installed: true,
       enabled: true,
       configPath: '~/.codex/hooks.json',
-      detail: '已注册 PreToolUse Hook',
+      detailCode: 'codex.configured',
       supportsLosslessToggle: false
     }
   ]
@@ -142,14 +142,19 @@ function buildSnapshot(overrides?: Partial<RtkSnapshot>): RtkSnapshot {
   }
 }
 
-test('renders metrics, switches stats tabs, and handles Antigravity & agent toggles', async () => {
+test('renders Chinese UI automatically on zh-CN, switches tabs, and handles toggles', async () => {
   let current = buildSnapshot()
   const toggledAgents: Array<{ agent: string; enabled: boolean }> = []
+  const receivedLocales: Array<string | undefined> = []
 
   const host = mockHost({
     requests: {
-      'rtk.getState': () => current,
+      'rtk.getState': (input) => {
+        receivedLocales.push(input?.locale)
+        return current
+      },
       'rtk.toggleAntigravity': (input) => {
+        receivedLocales.push(input?.locale)
         const nextEnabled = input?.enabled ?? false
         const message = nextEnabled
           ? 'Antigravity RTK 已开启，新会话或重开会话生效。'
@@ -157,7 +162,8 @@ test('renders metrics, switches stats tabs, and handles Antigravity & agent togg
         current = buildSnapshot({ agents: buildAgents(nextEnabled), notice: message })
         return { snapshot: current, message }
       },
-      'rtk.toggleAgent': ({ agent, enabled }) => {
+      'rtk.toggleAgent': ({ agent, enabled, locale }) => {
+        receivedLocales.push(locale)
         toggledAgents.push({ agent, enabled })
         const message = `已为 ${agent} ${enabled ? '安装' : '卸载'} RTK`
         current = buildSnapshot({
@@ -169,12 +175,15 @@ test('renders metrics, switches stats tabs, and handles Antigravity & agent togg
     }
   })
 
-  view = await mount(panelModule, { host })
+  view = await mount(panelModule, { host, locale: 'zh-CN' })
 
   assert.ok(view.find({ text: '12.4K' }))
   assert.ok(view.find({ text: '77.5%' }))
   assert.ok(view.find({ text: '12 次' }))
+  assert.ok(view.find({ text: '已开启' }))
   assert.equal(view.valueOf({ label: 'Antigravity（主开关）' }), true)
+  assert.ok(view.find({ label: 'Cursor' }))
+  assert.equal(view.find({ label: 'Cursor' })?.props.description, '已注册 hooks.json')
 
   // Switch stats tabs
   await view.select({ label: '统计明细视图' }, 'ranking')
@@ -191,7 +200,110 @@ test('renders metrics, switches stats tabs, and handles Antigravity & agent togg
   // Install Claude Code RTK
   await view.press({ testId: 'agent-toggle-claude' })
   assert.deepEqual(toggledAgents, [{ agent: 'claude', enabled: true }])
+  assert.deepEqual(receivedLocales, ['zh-CN', 'zh-CN', 'zh-CN'])
 
+  assert.deepEqual(view.errors, [])
+  assert.deepEqual(view.warnings, [])
+  assert.deepEqual(view.refusals, [])
+})
+
+test('renders English UI automatically on en-US and supports English tab/reset flows', async () => {
+  let resetCount = 0
+  let current = buildSnapshot()
+  const receivedLocales: Array<string | undefined> = []
+
+  const host = mockHost({
+    requests: {
+      'rtk.getState': (input) => {
+        receivedLocales.push(input?.locale)
+        return current
+      },
+      'rtk.resetStats': (input) => {
+        receivedLocales.push(input?.locale)
+        resetCount += 1
+        current = buildSnapshot({
+          stats: {
+            summary: {
+              totalCommands: 0,
+              totalInput: 0,
+              totalOutput: 0,
+              totalSaved: 0,
+              avgSavingsPct: 0,
+              totalTimeMs: 0,
+              avgTimeMs: 0,
+              oversizedExcluded: 0
+            },
+            daily: [],
+            weekly: [],
+            byCommand: [],
+            recent: []
+          },
+          notice: 'Cleared all RTK token savings statistics.'
+        })
+        return { snapshot: current, message: 'Cleared all RTK token savings statistics.' }
+      }
+    }
+  })
+
+  view = await mount(panelModule, { host, locale: 'en-US' })
+
+  assert.ok(view.find({ label: 'RTK Controls' }))
+  assert.ok(view.find({ label: 'Token Savings' }))
+  assert.ok(view.find({ text: 'Tokens Saved' }))
+  assert.ok(view.find({ text: 'Avg Savings' }))
+  assert.ok(view.find({ text: 'Raw / Compressed' }))
+  assert.equal(view.valueOf({ label: 'Antigravity (Primary)' }), true)
+  assert.equal(view.find({ label: 'Claude Code' })?.props.description, 'Not configured')
+  assert.equal(view.find({ label: 'Cursor' })?.props.description, 'Registered in hooks.json')
+
+  // Switch English tabs
+  await view.select({ label: 'Statistics Breakdown' }, 'ranking')
+  assert.deepEqual(view.rowsOf({ label: 'Top Commands by Savings' }), ['git diff'])
+
+  await view.select({ label: 'Statistics Breakdown' }, 'recent')
+  assert.deepEqual(view.rowsOf({ label: 'Recent Intercepted Commands' }), ['12'])
+
+  // Two-step reset in English
+  await view.press({ text: 'Reset Stats' })
+  assert.ok(view.find({ label: 'Reset all statistics?' }))
+  await view.press({ text: 'Confirm Reset' })
+  assert.equal(resetCount, 1)
+  assert.ok(view.find({ label: 'No Token Savings Yet' }))
+  assert.deepEqual(receivedLocales, ['en-US', 'en-US'])
+
+  assert.deepEqual(view.errors, [])
+  assert.deepEqual(view.warnings, [])
+  assert.deepEqual(view.refusals, [])
+})
+
+test('honors manual language setting override regardless of env.locale', async () => {
+  const enOverrideHost = mockHost({
+    settings: { language: 'en' },
+    requests: {
+      'rtk.getState': () => buildSnapshot()
+    }
+  })
+
+  view = await mount(panelModule, { host: enOverrideHost, locale: 'zh-CN' })
+  assert.ok(view.find({ label: 'RTK Controls' }))
+  assert.equal(view.valueOf({ label: 'Antigravity (Primary)' }), true)
+  assert.ok(view.find({ text: 'Reset Stats' }))
+  assert.deepEqual(view.errors, [])
+  assert.deepEqual(view.warnings, [])
+  assert.deepEqual(view.refusals, [])
+  await view.unmount()
+
+  const zhOverrideHost = mockHost({
+    settings: { language: 'zh' },
+    requests: {
+      'rtk.getState': () => buildSnapshot()
+    }
+  })
+
+  view = await mount(panelModule, { host: zhOverrideHost, locale: 'en-US' })
+  assert.ok(view.find({ label: 'RTK 开关控制' }))
+  assert.equal(view.valueOf({ label: 'Antigravity（主开关）' }), true)
+  assert.ok(view.find({ text: '重置统计' }))
   assert.deepEqual(view.errors, [])
   assert.deepEqual(view.warnings, [])
   assert.deepEqual(view.refusals, [])
@@ -230,7 +342,7 @@ test('supports two-step reset confirmation and updates when worker posts rtk.upd
     }
   })
 
-  view = await mount(panelModule, { host })
+  view = await mount(panelModule, { host, locale: 'zh-CN' })
 
   // Step 1: open confirmation, then cancel -> must NOT call resetStats
   await view.press({ text: '重置统计' })
@@ -252,7 +364,7 @@ test('supports two-step reset confirmation and updates when worker posts rtk.upd
   assert.deepEqual(view.refusals, [])
 })
 
-test('renders clean empty and rtk-missing states without errors', async () => {
+test('renders clean empty and rtk-missing states in both Chinese and English', async () => {
   const emptyHost = mockHost({
     requests: {
       'rtk.getState': () =>
@@ -277,34 +389,43 @@ test('renders clean empty and rtk-missing states without errors', async () => {
     }
   })
 
-  view = await mount(panelModule, { host: emptyHost })
+  view = await mount(panelModule, { host: emptyHost, locale: 'zh-CN' })
   assert.ok(view.find({ label: '暂无 Token 节省统计' }))
   assert.deepEqual(view.errors, [])
   assert.deepEqual(view.warnings, [])
   await view.unmount()
 
-  const missingHost = mockHost({
-    requests: {
-      'rtk.getState': () =>
-        buildSnapshot({
-          rtkAvailable: false,
-          rtkPath: null,
-          rtkVersion: null,
-          agents: buildAgents(false).map((a) => ({
-            ...a,
-            installed: false,
-            enabled: false,
-            detail: '未配置'
-          })),
-          stats: null,
-          statsError: '未检测到 rtk 可执行文件'
-        })
-    }
+  const missingSnapshot = buildSnapshot({
+    rtkAvailable: false,
+    rtkPath: null,
+    rtkVersion: null,
+    agents: buildAgents(false).map((a) => ({
+      ...a,
+      installed: false,
+      enabled: false,
+      detailCode: a.id === 'antigravity' ? 'antigravity.missing' : 'not_configured'
+    })),
+    stats: null,
+    statsError: 'rtk binary not found'
   })
 
-  view = await mount(panelModule, { host: missingHost })
+  const missingHostZh = mockHost({
+    requests: { 'rtk.getState': () => missingSnapshot }
+  })
+  view = await mount(panelModule, { host: missingHostZh, locale: 'zh-CN' })
   assert.ok(view.find({ label: '未检测到 RTK' }))
   assert.ok(view.find({ label: '尚未安装 RTK' }))
+  assert.deepEqual(view.errors, [])
+  assert.deepEqual(view.warnings, [])
+  assert.deepEqual(view.refusals, [])
+  await view.unmount()
+
+  const missingHostEn = mockHost({
+    requests: { 'rtk.getState': () => missingSnapshot }
+  })
+  view = await mount(panelModule, { host: missingHostEn, locale: 'en-US' })
+  assert.ok(view.find({ label: 'RTK Not Detected' }))
+  assert.ok(view.find({ label: 'RTK Not Installed' }))
   assert.deepEqual(view.errors, [])
   assert.deepEqual(view.warnings, [])
   assert.deepEqual(view.refusals, [])

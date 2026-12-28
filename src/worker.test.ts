@@ -1,4 +1,6 @@
 import { afterEach, assert, mockHost, mountWorker, test } from 'orca/testing'
+import { detectSystemLocale, resolveLanguage } from './i18n.ts'
+import type { RtkSnapshot } from './protocol.ts'
 import {
   antigravityHooksPath,
   formatStatusBar,
@@ -147,6 +149,7 @@ type FakeRuntimeHarness = {
 function createFakeRuntime(options?: {
   executables?: string[]
   envPath?: string
+  systemLocale?: string
   files?: Record<string, string>
   onExec?: (binary: string, args: readonly string[], files: Map<string, string>) => ExecResult
 }): FakeRuntimeHarness {
@@ -159,6 +162,7 @@ function createFakeRuntime(options?: {
     homeDir: () => HOME,
     envPath: () => options?.envPath ?? '/usr/bin:/bin',
     now: () => (nowTs += 1000),
+    systemLocale: () => options?.systemLocale ?? 'zh-CN',
     async isExecutable(filePath: string) {
       return executables.has(filePath)
     },
@@ -213,6 +217,101 @@ afterEach(() => {
   main.setRuntimeForTest(null)
 })
 
+test('resolveLanguage and detectSystemLocale handle auto locales and explicit overrides', () => {
+  assert.equal(resolveLanguage('auto', 'zh-CN'), 'zh')
+  assert.equal(resolveLanguage('auto', 'zh-Hans'), 'zh')
+  assert.equal(resolveLanguage('auto', 'zh-TW'), 'zh')
+  assert.equal(resolveLanguage('auto', 'zh_CN.UTF-8'), 'zh')
+  assert.equal(resolveLanguage('auto', 'zh'), 'zh')
+  assert.equal(resolveLanguage('auto', 'en-US'), 'en')
+  assert.equal(resolveLanguage('auto', 'ja-JP'), 'en')
+  assert.equal(resolveLanguage('auto', ''), 'en')
+  assert.equal(resolveLanguage('auto', null), 'en')
+
+  // Manual overrides ignore locale
+  assert.equal(resolveLanguage('zh', 'en-US'), 'zh')
+  assert.equal(resolveLanguage('en', 'zh-CN'), 'en')
+
+  // System locale detection
+  assert.equal(detectSystemLocale({ LC_ALL: 'zh_CN.UTF-8', LANG: 'en_US.UTF-8' }), 'zh_CN.UTF-8')
+  assert.equal(detectSystemLocale({ LANG: 'en_US.UTF-8' }), 'en_US.UTF-8')
+  assert.ok(detectSystemLocale({ LC_ALL: 'C', LANG: 'POSIX' }).length > 0)
+})
+
+test('formatStatusBar outputs localized Chinese and English telemetry', () => {
+  const baseSnapshot: RtkSnapshot = {
+    rtkAvailable: true,
+    rtkPath: '/opt/homebrew/bin/rtk',
+    rtkVersion: 'rtk 1.4.0',
+    agents: [
+      {
+        id: 'antigravity',
+        name: 'Antigravity',
+        installed: true,
+        enabled: true,
+        configPath: '~/.gemini/config/plugins/rtk/hooks.json',
+        detailCode: 'antigravity.enabled',
+        supportsLosslessToggle: true
+      },
+      {
+        id: 'cursor',
+        name: 'Cursor',
+        installed: true,
+        enabled: true,
+        configPath: '~/.cursor/hooks.json',
+        detailCode: 'cursor.configured',
+        supportsLosslessToggle: false
+      }
+    ],
+    stats: {
+      summary: {
+        totalCommands: 18,
+        totalInput: 3_530,
+        totalOutput: 1_730,
+        totalSaved: 1_800,
+        avgSavingsPct: 50.99,
+        totalTimeMs: 180,
+        avgTimeMs: 10,
+        oversizedExcluded: 0
+      },
+      daily: [],
+      weekly: [],
+      byCommand: [],
+      recent: []
+    },
+    statsError: null,
+    updatedAt: 1_766_918_400_000,
+    refreshIntervalSeconds: 30,
+    notice: null
+  }
+
+  const zhBar = formatStatusBar(baseSnapshot, 'zh')
+  assert.equal(zhBar.text, 'RTK ON · 省 1.8K (51%)')
+  assert.match(zhBar.tooltip, /累计节省 1.8K Token/)
+  assert.match(zhBar.tooltip, /已启用：Antigravity、Cursor/)
+
+  const enBar = formatStatusBar(baseSnapshot, 'en')
+  assert.equal(enBar.text, 'RTK ON · 1.8K saved (51%)')
+  assert.match(enBar.tooltip, /1.8K tokens saved/)
+  assert.match(enBar.tooltip, /Enabled: Antigravity, Cursor/)
+
+  const missingBarZh = formatStatusBar({ ...baseSnapshot, rtkAvailable: false }, 'zh')
+  assert.equal(missingBarZh.text, 'RTK 未安装')
+  const missingBarEn = formatStatusBar({ ...baseSnapshot, rtkAvailable: false }, 'en')
+  assert.equal(missingBarEn.text, 'RTK Missing')
+
+  const offSnapshot: RtkSnapshot = {
+    ...baseSnapshot,
+    agents: baseSnapshot.agents.map((a) =>
+      a.id === 'antigravity' ? { ...a, enabled: false, detailCode: 'antigravity.disabled' } : a
+    )
+  }
+  assert.equal(formatStatusBar(offSnapshot, 'zh').text, 'RTK OFF')
+  assert.match(formatStatusBar(offSnapshot, 'zh').tooltip, /累计省 1.8K \(51%\)/)
+  assert.equal(formatStatusBar(offSnapshot, 'en').text, 'RTK OFF')
+  assert.match(formatStatusBar(offSnapshot, 'en').tooltip, /1.8K saved \(51%\)/)
+})
+
 test('parseRtkGainJson parses real rtk output and aggregates commands accurately', () => {
   const stats = parseRtkGainJson(SAMPLE_GAIN_JSON)
   assert.equal(stats.summary.totalCommands, 7)
@@ -232,6 +331,7 @@ test('parseRtkGainJson parses real rtk output and aggregates commands accurately
 
 test('handles empty rtk gain stats cleanly and updates status bar', async () => {
   const harness = createFakeRuntime({
+    systemLocale: 'zh-CN',
     files: {
       [antigravityHooksPath(HOME)]: DEFAULT_AGY_HOOKS
     },
@@ -243,7 +343,7 @@ test('handles empty rtk gain stats cleanly and updates status bar', async () => 
   })
   main.setRuntimeForTest(harness.runtime)
 
-  const host = mockHost({ settings: { refreshIntervalSeconds: 45 } })
+  const host = mockHost({ settings: { refreshIntervalSeconds: 45, language: 'auto' } })
   const worker = await mountWorker(main, { host })
 
   const state = await worker.request('rtk.getState')
@@ -266,6 +366,7 @@ test('handles empty rtk gain stats cleanly and updates status bar', async () => 
 test('toggles Antigravity hooks.json losslessly while preserving structure and updating status bar', async () => {
   const hooksFile = antigravityHooksPath(HOME)
   const harness = createFakeRuntime({
+    systemLocale: 'zh-CN',
     files: {
       [hooksFile]: DEFAULT_AGY_HOOKS,
       [`${HOME}/.cursor/hooks.json`]: JSON.stringify({
@@ -285,7 +386,7 @@ test('toggles Antigravity hooks.json losslessly while preserving structure and u
   const host = mockHost()
   const worker = await mountWorker(main, { host })
 
-  // Startup status bar shows ON + savings
+  // Startup status bar shows ON + savings in Chinese
   const initialStatus = host.callsOf('statusBar.update')[0] as Record<string, unknown>
   assert.equal(initialStatus.text, 'RTK ON · 省 136 (72%)')
   assert.equal(initialStatus.tone, 'success')
@@ -306,14 +407,20 @@ test('toggles Antigravity hooks.json losslessly while preserving structure and u
   assert.equal(offStatus.text, 'RTK OFF')
   assert.equal(offStatus.tone, 'neutral')
 
-  // Verify other agents were detected accurately
+  // Verify structured detailCode and agent detection
   const byId = new Map(offRes.snapshot.agents.map((a) => [a.id, a]))
   assert.equal(byId.get('antigravity')?.enabled, false)
+  assert.equal(byId.get('antigravity')?.detailCode, 'antigravity.disabled')
   assert.equal(byId.get('claude')?.enabled, false)
+  assert.equal(byId.get('claude')?.detailCode, 'not_configured')
   assert.equal(byId.get('cursor')?.enabled, true)
+  assert.equal(byId.get('cursor')?.detailCode, 'cursor.configured')
   assert.equal(byId.get('opencode')?.enabled, true)
+  assert.equal(byId.get('opencode')?.detailCode, 'opencode.configured')
   assert.equal(byId.get('gemini')?.enabled, true)
+  assert.equal(byId.get('gemini')?.detailCode, 'gemini.configured')
   assert.equal(byId.get('codex')?.enabled, true)
+  assert.equal(byId.get('codex')?.detailCode, 'codex.configured')
 
   // Command palette toggle turns it back ON
   const cmdResult = await worker.command('rtk.toggleAntigravity')
@@ -325,9 +432,69 @@ test('toggles Antigravity hooks.json losslessly while preserving structure and u
   await worker.deactivate()
 })
 
+test('adapts worker status bar, notifications, and persisted panel locale between English and Chinese', async () => {
+  const hooksFile = antigravityHooksPath(HOME)
+  const harness = createFakeRuntime({
+    systemLocale: 'en-US',
+    files: { [hooksFile]: DEFAULT_AGY_HOOKS }
+  })
+  main.setRuntimeForTest(harness.runtime)
+
+  // 1. Auto mode with en-US system locale -> English output
+  const enHost = mockHost({ settings: { language: 'auto' } })
+  const enWorker = await mountWorker(main, { host: enHost })
+
+  const enStatus = enHost.callsOf('statusBar.update')[0] as Record<string, unknown>
+  assert.equal(enStatus.text, 'RTK ON · 136 saved (72%)')
+  assert.match(String(enStatus.tooltip), /136 tokens saved/)
+
+  const toggleOffEn = await enWorker.request('rtk.toggleAntigravity', {
+    enabled: false,
+    locale: 'en-US'
+  })
+  assert.match(toggleOffEn.message, /Antigravity RTK disabled/)
+  assert.equal(enHost.data().storage.lastLocale, 'en-US')
+
+  // Panel sends zh-CN locale -> worker persists lastLocale and switches to Chinese in auto mode
+  const stateZh = await enWorker.request('rtk.getState', { locale: 'zh-CN' })
+  assert.equal(stateZh.rtkAvailable, true)
+  assert.equal(enHost.data().storage.lastLocale, 'zh-CN')
+  const toggleOnZh = await enWorker.command('rtk.toggleAntigravity')
+  assert.match(String(toggleOnZh), /Antigravity RTK 已开启/)
+  assert.deepEqual(enWorker.refusals, [])
+  await enWorker.deactivate()
+
+  // 2. Manual override: language = 'en' overrides zh-CN system & cached locale
+  const overrideEnHost = mockHost({
+    settings: { language: 'en' },
+    storage: { lastLocale: 'zh-CN' }
+  })
+  const overrideEnWorker = await mountWorker(main, { host: overrideEnHost })
+  const overrideEnStatus = overrideEnHost.callsOf('statusBar.update')[0] as Record<string, unknown>
+  assert.equal(overrideEnStatus.text, 'RTK ON · 136 saved (72%)')
+  const refreshEn = await overrideEnWorker.command('rtk.refresh')
+  assert.equal(refreshEn, 'RTK ON · 136 saved (72%)')
+  assert.deepEqual(overrideEnWorker.refusals, [])
+  await overrideEnWorker.deactivate()
+
+  // 3. Manual override: language = 'zh' overrides en-US system & cached locale
+  const overrideZhHost = mockHost({
+    settings: { language: 'zh' },
+    storage: { lastLocale: 'en-US' }
+  })
+  const overrideZhWorker = await mountWorker(main, { host: overrideZhHost })
+  const overrideZhStatus = overrideZhHost.callsOf('statusBar.update')[0] as Record<string, unknown>
+  assert.equal(overrideZhStatus.text, 'RTK ON · 省 136 (72%)')
+  const refreshZh = await overrideZhWorker.command('rtk.refresh')
+  assert.equal(refreshZh, 'RTK ON · 省 136 (72%)')
+  assert.deepEqual(overrideZhWorker.refusals, [])
+  await overrideZhWorker.deactivate()
+})
+
 test('installs Antigravity plugin via rtk init and hardens absolute command path when missing', async () => {
   const hooksFile = antigravityHooksPath(HOME)
   const harness = createFakeRuntime({
+    systemLocale: 'zh-CN',
     files: {},
     onExec(_binary, args, files) {
       if (args[0] === '--version') return { stdout: 'rtk 1.4.0\n', stderr: '', exitCode: 0 }
@@ -380,6 +547,7 @@ test('installs Antigravity plugin via rtk init and hardens absolute command path
 test('supports toggling other agents and resetting stats via rtk CLI', async () => {
   let resetCalled = false
   const harness = createFakeRuntime({
+    systemLocale: 'zh-CN',
     files: { [antigravityHooksPath(HOME)]: DEFAULT_AGY_HOOKS },
     onExec(_binary, args) {
       if (args[0] === '--version') return { stdout: 'rtk 1.4.0\n', stderr: '', exitCode: 0 }
@@ -418,7 +586,7 @@ test('supports toggling other agents and resetting stats via rtk CLI', async () 
 })
 
 test('degrades gracefully when rtk binary is missing or gain output is malformed', async () => {
-  const missingHarness = createFakeRuntime({ executables: [] })
+  const missingHarness = createFakeRuntime({ executables: [], systemLocale: 'zh-CN' })
   main.setRuntimeForTest(missingHarness.runtime)
 
   const host = mockHost()
@@ -428,14 +596,18 @@ test('degrades gracefully when rtk binary is missing or gain output is malformed
   assert.equal(missingState.stats, null)
   assert.ok(missingState.statsError)
 
-  const bar = formatStatusBar(missingState)
-  assert.equal(bar.text, 'RTK 未安装')
-  assert.equal(bar.tone, 'warning')
+  const barZh = formatStatusBar(missingState, 'zh')
+  assert.equal(barZh.text, 'RTK 未安装')
+  assert.equal(barZh.tone, 'warning')
+  const barEn = formatStatusBar(missingState, 'en')
+  assert.equal(barEn.text, 'RTK Missing')
+  assert.equal(barEn.tone, 'warning')
   assert.deepEqual(worker.refusals, [])
   await worker.deactivate()
 
-  // Malformed JSON fallback
+  // Malformed JSON fallback in English
   const badJsonHarness = createFakeRuntime({
+    systemLocale: 'en-US',
     files: { [antigravityHooksPath(HOME)]: DEFAULT_AGY_HOOKS },
     onExec(_binary, args) {
       if (args[0] === '--version') return { stdout: 'rtk 1.4.0\n', stderr: '', exitCode: 0 }
@@ -450,7 +622,7 @@ test('degrades gracefully when rtk binary is missing or gain output is malformed
   const badState = await worker2.request('rtk.getState')
   assert.equal(badState.rtkAvailable, true)
   assert.equal(badState.stats, null)
-  assert.match(badState.statsError ?? '', /解析统计数据失败/)
+  assert.match(badState.statsError ?? '', /Failed to parse statistics/)
   assert.deepEqual(worker2.refusals, [])
   await worker2.deactivate()
 })
