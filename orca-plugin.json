@@ -6,8 +6,11 @@
   "description": "Toggle RTK token compression across coding agents and track real-time token savings, command rankings, and interception history. 直观管理多 Agent 的 RTK 开关状态并实时查看 Token 节省统计。",
   "license": "MIT",
   "author": {
-    "name": "zhangaolin"
+    "name": "supercat55",
+    "url": "https://github.com/supercat55"
   },
+  "repository": "https://github.com/supercat55/orca-rtk-panel",
+  "homepage": "https://github.com/supercat55/orca-rtk-panel#readme",
   "icon": "assets/icon.png",
   "cover": {
     "path": "assets/cover.png",

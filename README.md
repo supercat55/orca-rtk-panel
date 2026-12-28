@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="#english">English</a> · <a href="#中文说明">中文说明</a> · <a href="LICENSE">MIT License</a>
+  <a href="#english">English</a> · <a href="#中文说明">中文说明</a> · <a href="https://github.com/supercat55/orca-rtk-panel">GitHub</a> · <a href="https://orca.dev/plugins/supercat55/orca-rtk-panel">Orca Plugin Status</a> · <a href="LICENSE">MIT License</a>
 </p>
 
 ---
@@ -60,10 +60,15 @@ RTK Manager automatically checks `/opt/homebrew/bin/rtk`, `/usr/local/bin/rtk`, 
 
 ### Installation & Approval
 
-1. **From Orca Community Plugins**: Open **Settings → Plugins** in Orca, search for **RTK Manager**, and click **Install**.
-2. **Via Orca CLI** (once published to GitHub):
+1. **From Orca Community Plugins**: Open **Settings → Plugins** in Orca, search for **RTK Manager** (`supercat55.rtk-panel`), and click **Install**.
+   - Check indexing status: [https://orca.dev/plugins/supercat55/orca-rtk-panel](https://orca.dev/plugins/supercat55/orca-rtk-panel)
+2. **Via Orca CLI**:
    ```sh
-   orca plugin install <owner>/<repo> --json
+   # Install directly from GitHub
+   orca plugin install https://github.com/supercat55/orca-rtk-panel
+
+   # Or install by plugin ID once indexed in Orca Community Plugins
+   orca plugin install supercat55.rtk-panel
    ```
    Or from a local clone:
    ```sh
@@ -109,20 +114,20 @@ orca plugin dev watch . --check --json
 
 ### Publishing to Orca Community Plugins
 
-When you are ready to publish this repository to the Orca Community Plugins directory:
+Repository: [https://github.com/supercat55/orca-rtk-panel](https://github.com/supercat55/orca-rtk-panel)
 
-1. Push the committed `main` branch to your public GitHub repository (your GitHub username/org becomes the publisher). Optionally add `"repository"` and `"homepage"` fields to `orca-plugin.json` and commit.
+1. Push the committed `main` branch to `https://github.com/supercat55/orca-rtk-panel` (the GitHub owner `supercat55` becomes the publisher, giving the plugin ID `supercat55.rtk-panel`).
 2. Tag the release commit matching `version` in `orca-plugin.json` and push the tag:
    ```sh
-   git tag -a v0.1.0 -m v0.1.0
-   git push origin main
+   git tag -f v0.1.0
+   git push -u origin main
    git push origin v0.1.0
    ```
 3. Add the `orca-plugin` repository topic:
    ```sh
-   gh repo edit <owner>/<repo> --add-topic orca-plugin
+   gh repo edit supercat55/orca-rtk-panel --add-topic orca-plugin
    ```
-4. Check the indexing status at `https://www.onorca.dev/plugins/<owner>/<repo>`.
+4. Check the indexing status at [https://orca.dev/plugins/supercat55/orca-rtk-panel](https://orca.dev/plugins/supercat55/orca-rtk-panel).
 5. If submitting to a catalog (`orca-catalog.json`), generate the exact release block from `HEAD`:
    ```sh
    orca plugin release-entry . --json
@@ -162,11 +167,15 @@ rtk --version
 
 ### 安装与授权说明
 
-1. **通过 Orca 社区插件市场**：打开 Orca **设置 → 插件（Plugins）**，搜索 **RTK Manager** 并安装。
+1. **通过 Orca 社区插件市场**：打开 Orca **设置 → 插件（Plugins）**，搜索 **RTK Manager**（`supercat55.rtk-panel`）并安装。
+   - 收录状态查看：[https://orca.dev/plugins/supercat55/orca-rtk-panel](https://orca.dev/plugins/supercat55/orca-rtk-panel)
 2. **通过命令行安装**：
    ```sh
-   # 从 GitHub 仓库安装
-   orca plugin install <owner>/<repo> --json
+   # 从 GitHub 仓库直接安装
+   orca plugin install https://github.com/supercat55/orca-rtk-panel
+
+   # 或在社区市场收录后通过插件标识安装
+   orca plugin install supercat55.rtk-panel
 
    # 或从本地目录安装
    orca plugin install /path/to/rtk-panel --json
@@ -200,20 +209,22 @@ orca plugin release-entry . --json
 
 ### 上架 Community Plugins 推送与打 Tag 步骤
 
-完成仓库创建并确认 `orca plugin validate . --json` 全部通过后，按以下步骤发布：
+仓库地址：[https://github.com/supercat55/orca-rtk-panel](https://github.com/supercat55/orca-rtk-panel)
 
-1. 将 `main` 分支推送至你的公开 GitHub 仓库（仓库所有者即为插件 Publisher；如需在商店页展示源码/主页链接，可在 `orca-plugin.json` 中补充真实的 `repository` 与 `homepage` 后提交）。
+完成 `orca plugin validate . --json` 全部校验后，按以下步骤发布：
+
+1. 将 `main` 分支推送至 `https://github.com/supercat55/orca-rtk-panel`（仓库所有者 `supercat55` 即为插件 Publisher，完整插件标识为 `supercat55.rtk-panel`）。
 2. 为当前版本打上与 `orca-plugin.json` 中 `version` 一致的 Tag 并推送：
    ```sh
-   git tag -a v0.1.0 -m v0.1.0
-   git push origin main
+   git tag -f v0.1.0
+   git push -u origin main
    git push origin v0.1.0
    ```
 3. 为仓库添加 `orca-plugin` 主题标签（Topic）：
    ```sh
-   gh repo edit <owner>/<repo> --add-topic orca-plugin
+   gh repo edit supercat55/orca-rtk-panel --add-topic orca-plugin
    ```
-4. 访问 `https://www.onorca.dev/plugins/<owner>/<repo>` 查看收录与上架状态；若向插件目录（`orca-catalog.json`）提交条目，可运行 `orca plugin release-entry . --json` 生成精确的 Release 条目。
+4. 访问 [https://orca.dev/plugins/supercat55/orca-rtk-panel](https://orca.dev/plugins/supercat55/orca-rtk-panel) 查看收录与上架状态；若向插件目录（`orca-catalog.json`）提交条目，可运行 `orca plugin release-entry . --json` 生成精确的 Release 条目。
 
 ## License
 
