@@ -3,7 +3,30 @@
   "id": "rtk-panel",
   "name": "RTK Manager",
   "version": "0.1.0",
-  "description": "直观管理各 Agent 的 RTK 开关状态，实时查看 Token 节省统计、命令排行与最近拦截记录。",
+  "description": "Toggle RTK token compression across coding agents and track real-time token savings, command rankings, and interception history. 直观管理多 Agent 的 RTK 开关状态并实时查看 Token 节省统计。",
+  "license": "MIT",
+  "author": {
+    "name": "zhangaolin"
+  },
+  "icon": "assets/icon.png",
+  "cover": {
+    "path": "assets/cover.png",
+    "alt": "RTK Manager Orca plugin cover with multi-agent RTK toggles, 60-90% token compression metrics, and live status bar telemetry."
+  },
+  "screenshots": [
+    {
+      "path": "assets/screenshots/panel-dark.png",
+      "alt": "RTK Manager dark theme panel showing the lossless Antigravity switch, expanded multi-agent controls, token savings metrics, and command rankings.",
+      "caption": "Dark mode — multi-agent RTK toggles and command savings rankings.",
+      "theme": "dark"
+    },
+    {
+      "path": "assets/screenshots/panel-light.png",
+      "alt": "RTK Manager light theme panel showing live RTK interception, daily token savings summary, compression ratio, and status bar telemetry.",
+      "caption": "Light mode — real-time token savings dashboard and status bar indicator.",
+      "theme": "light"
+    }
+  ],
   "engines": {
     "orca": ">=1.4.248"
   },

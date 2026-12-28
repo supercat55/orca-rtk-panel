@@ -1,20 +1,191 @@
-# RTK Manager (`rtk-panel`)
+<p align="center">
+  <img src="assets/cover.png" alt="RTK Manager for Orca" width="100%" />
+</p>
 
-原生 Orca 插件，用于在 Orca 中直观控制各编码 Agent 的 RTK 开关，并实时查看 Token 节省统计、每日/每周趋势、命令排行与最近拦截记录。
+<h1 align="center">RTK Manager</h1>
 
-## 功能概览
+<p align="center">
+  <strong>Token Savings Dashboard &amp; Multi-Agent RTK Switch for Orca</strong><br />
+  原生 Orca 插件：直观管理多编码 Agent 的 RTK 开关状态，实时查看 Token 节省统计、命令排行与最近拦截记录。
+</p>
 
-- **右侧边栏面板（`src/panel.tsx`）**：
-  - **Antigravity 主开关**：直接读写 `~/.gemini/config/plugins/rtk/hooks.json` 的 `rtk-rewrite.enabled` 实现无损秒切；未安装时自动执行 `rtk init -g --agent antigravity --auto-patch` 并加固绝对路径。
-  - **多 Agent 集成管理**：检测本机 Claude Code、Cursor、OpenCode、Gemini CLI、Codex 状态，支持一键安装/卸载。
-  - **Token 节省用量看板**：自动解析 `rtk` 路径（优先 `/opt/homebrew/bin/rtk`、`/usr/local/bin/rtk`，再查 `PATH`），调用 `rtk gain --format json --all --history` 展示累计节省 Token、平均压缩率、已优化命令数、原始/压缩后对比，以及每日、每周、命令排行与最近拦截记录；支持手动刷新与带二次确认的统计重置（`rtk gain --reset --yes`）。
-- **底部状态栏**：常驻显示 `RTK ON · 省 12.4K (76%)` / `RTK OFF` / `RTK 未安装`，支持自定义后台自动刷新周期（`refreshIntervalSeconds`，默认 30 秒）。
-- **命令面板指令**：
+<p align="center">
+  <a href="#english">English</a> · <a href="#中文说明">中文说明</a> · <a href="LICENSE">MIT License</a>
+</p>
+
+---
+
+<a id="english"></a>
+
+## English
+
+**RTK Manager** (`rtk-panel`) is a native [Orca](https://www.onorca.dev) plugin that gives you one-click control over [RTK](https://github.com/rtk-ai/rtk) (Rust Token Killer) command-output compression across your coding agents, alongside a live token-savings dashboard and status bar telemetry.
+
+### Core Features
+
+- **Lossless Antigravity Main Toggle**: Reads and updates `rtk-rewrite.enabled` directly inside `~/.gemini/config/plugins/rtk/hooks.json` for instant, non-destructive toggling. If not yet installed, automatically initializes with `rtk init -g --agent antigravity --auto-patch` and hardens the hook to use an absolute `rtk` binary path.
+- **Multi-Agent Integration Control**: Detects and manages RTK hooks for **Claude Code**, **Cursor**, **OpenCode**, **Gemini CLI**, and **Codex** with one-click install/uninstall actions.
+- **Real-Time Token Savings Dashboard**: Resolves `rtk` automatically (`/opt/homebrew/bin/rtk` → `/usr/local/bin/rtk` → `PATH`) and queries `rtk gain --format json --all --history` to display:
+  - Total tokens saved, average compression ratio, optimized command count & average latency, and raw vs. compressed token totals.
+  - Interactive breakdown tabs: **Daily**, **Weekly**, **Command Ranking**, and **Recent Interceptions**.
+  - Manual refresh and two-step confirmed statistics reset (`rtk gain --reset --yes`).
+- **Live Status Bar Indicator**: Always-on status bar telemetry (`RTK ON · 省 12.4K (76%)` / `RTK OFF` / `RTK 未安装`) with configurable background refresh interval (`refreshIntervalSeconds`, `10–300s`, default `30s`).
+- **Command Palette Actions**:
+  - `RTK: 切换 Antigravity RTK 开关` (`rtk.toggleAntigravity`)
+  - `RTK: 刷新 RTK 用量统计` (`rtk.refresh`)
+  - `RTK: 打开 RTK Manager 面板` (`rtk.openPanel`)
+
+### Screenshots
+
+| Dark Theme | Light Theme |
+| :---: | :---: |
+| ![RTK Manager Dark Theme](assets/screenshots/panel-dark.png) | ![RTK Manager Light Theme](assets/screenshots/panel-light.png) |
+
+### Prerequisites
+
+Install the [`rtk`](https://github.com/rtk-ai/rtk) CLI on your machine first:
+
+```sh
+brew install rtk
+```
+
+Verify installation:
+
+```sh
+rtk --version
+```
+
+RTK Manager automatically checks `/opt/homebrew/bin/rtk`, `/usr/local/bin/rtk`, and your `PATH`.
+
+### Installation & Approval
+
+1. **From Orca Community Plugins**: Open **Settings → Plugins** in Orca, search for **RTK Manager**, and click **Install**.
+2. **Via Orca CLI** (once published to GitHub):
+   ```sh
+   orca plugin install <owner>/<repo> --json
+   ```
+   Or from a local clone:
+   ```sh
+   orca plugin install /path/to/rtk-panel --json
+   ```
+3. **Consent & Approval**: Because RTK Manager runs a local worker process to invoke `rtk` and update local agent hook configs, Orca will present a transparent approval prompt showing the exact execution level and 3 capabilities before activation. Review and approve to enable the plugin.
+
+### Permissions & Transparency
+
+RTK Manager follows the principle of least privilege:
+
+| Declaration | Why It Is Needed |
+| --- | --- |
+| `execution: "trusted-worker"` | Runs a local Node.js plugin worker to execute the local `rtk` binary (`rtk --version`, `rtk gain`, `rtk init`) and perform lossless JSON edits to `~/.gemini/config/plugins/rtk/hooks.json` and agent hook files. |
+| `storage:own` | Persists the plugin's own cached snapshot and lightweight state inside its isolated plugin storage directory. |
+| `settings:own` | Reads the user's `refreshIntervalSeconds` preference configured in Orca Settings. |
+| `notifications:show` | Displays clear desktop notifications labeled with `RTK Manager` when toggles, installs, or resets complete (or fail). |
+
+- **No remote network calls**: All telemetry and hook changes happen 100% locally on your machine.
+- **No workspace file mutations**: Does not request `workspace:read`, `workspace:write`, `terminal:send`, or `secrets:own`.
+
+### Development & Verification
+
+```sh
+# Regenerate Orca plugin TypeScript definitions
+orca plugin types . --json
+
+# Validate manifest, assets, dimensions, and host API usage
+orca plugin validate . --json
+
+# Run unit and component tests
+orca plugin test . --json
+
+# Render panel check scenarios against Orca's stand-in host
+orca plugin check . --json
+
+# Inspect declared contributions, grants, and content hash
+orca plugin inspect . --json
+
+# Watch and live-reload during development
+orca plugin dev watch . --check --json
+```
+
+### Publishing to Orca Community Plugins
+
+When you are ready to publish this repository to the Orca Community Plugins directory:
+
+1. Push the committed `main` branch to your public GitHub repository (your GitHub username/org becomes the publisher). Optionally add `"repository"` and `"homepage"` fields to `orca-plugin.json` and commit.
+2. Tag the release commit matching `version` in `orca-plugin.json` and push the tag:
+   ```sh
+   git tag -a v0.1.0 -m v0.1.0
+   git push origin main
+   git push origin v0.1.0
+   ```
+3. Add the `orca-plugin` repository topic:
+   ```sh
+   gh repo edit <owner>/<repo> --add-topic orca-plugin
+   ```
+4. Check the indexing status at `https://www.onorca.dev/plugins/<owner>/<repo>`.
+5. If submitting to a catalog (`orca-catalog.json`), generate the exact release block from `HEAD`:
+   ```sh
+   orca plugin release-entry . --json
+   ```
+
+---
+
+<a id="中文说明"></a>
+
+## 中文说明
+
+**RTK Manager**（`rtk-panel`）是一款原生 [Orca](https://www.onorca.dev) 插件，帮助你在 Orca 中一键掌控各编码 Agent 的 [RTK](https://github.com/rtk-ai/rtk) 命令输出压缩开关，并实时查看 Token 节省统计、每日/每周趋势、命令排行与最近拦截记录。
+
+### 核心功能
+
+- **Antigravity 无损主开关**：直接读写 `~/.gemini/config/plugins/rtk/hooks.json` 中的 `rtk-rewrite.enabled` 字段实现秒切；若本机尚未初始化，首次开启会自动执行 `rtk init -g --agent antigravity --auto-patch` 并加固绝对路径。
+- **多 Agent 统一管理**：自动检测并支持一键安装/卸载 **Claude Code**、**Cursor**、**OpenCode**、**Gemini CLI**、**Codex** 的 RTK 集成。
+- **Token 节省用量看板**：自动探测 `rtk` 可执行文件路径（按 `/opt/homebrew/bin/rtk` → `/usr/local/bin/rtk` → `PATH` 顺序），调用 `rtk gain --format json --all --history` 实时呈现：
+  - 累计节省 Token、平均压缩率、已优化命令次数与平均耗时、原始/压缩后 Token 对比。
+  - 支持 **每日**、**每周**、**命令排行**、**最近拦截** 四个明细视图。
+  - 支持手动刷新与带二次确认的统计重置（`rtk gain --reset --yes`）。
+- **底部状态栏常驻监控**：实时显示 `RTK ON · 省 12.4K (76%)` / `RTK OFF` / `RTK 未安装`，支持在设置中自定义后台刷新周期（`refreshIntervalSeconds`，10–300 秒，默认 30 秒）。
+- **命令面板快捷操作**：
   - `RTK: 切换 Antigravity RTK 开关`
   - `RTK: 刷新 RTK 用量统计`
   - `RTK: 打开 RTK Manager 面板`
 
-## 开发与检查
+### 前置要求
+
+使用前请确保本机已安装 `rtk` 命令行工具：
+
+```sh
+brew install rtk
+rtk --version
+```
+
+### 安装与授权说明
+
+1. **通过 Orca 社区插件市场**：打开 Orca **设置 → 插件（Plugins）**，搜索 **RTK Manager** 并安装。
+2. **通过命令行安装**：
+   ```sh
+   # 从 GitHub 仓库安装
+   orca plugin install <owner>/<repo> --json
+
+   # 或从本地目录安装
+   orca plugin install /path/to/rtk-panel --json
+   ```
+3. **首次授权确认**：由于插件需要在本地调用 `rtk` CLI 并读写各 Agent 的 Hook 配置，首次启用时 Orca 会展示完整的执行级别与权限清单，确认授权后即可使用。
+
+### 权限透明说明
+
+本插件严格遵循最小权限原则，仅申请以下执行级别与 3 项最小能力：
+
+| 声明项 | 用途说明 |
+| --- | --- |
+| `execution: "trusted-worker"` | 在独立 Node.js 插件进程中调用本机 `rtk` 命令（查询版本、统计与初始化）并读写本机 Agent 的 RTK Hook 配置文件。 |
+| `storage:own` | 仅在插件专属存储目录中保存自身的状态缓存。 |
+| `settings:own` | 读取用户在 Orca 设置中配置的自动刷新间隔（`refreshIntervalSeconds`）。 |
+| `notifications:show` | 在开关切换、Agent 安装/卸载或重置统计完成后，发送带插件标识的桌面通知提示。 |
+
+- **纯本地运行，零外部网络请求**。
+- **不申请**工作区读写（`workspace:*`）、终端注入（`terminal:*`）或凭据读取（`secrets:own`）权限。
+
+### 开发与校验命令
 
 ```sh
 orca plugin types . --json
@@ -22,4 +193,26 @@ orca plugin validate . --json
 orca plugin test . --json
 orca plugin check . --json
 orca plugin inspect . --json
+orca plugin release-entry . --json
 ```
+
+### 上架 Community Plugins 推送与打 Tag 步骤
+
+完成仓库创建并确认 `orca plugin validate . --json` 全部通过后，按以下步骤发布：
+
+1. 将 `main` 分支推送至你的公开 GitHub 仓库（仓库所有者即为插件 Publisher；如需在商店页展示源码/主页链接，可在 `orca-plugin.json` 中补充真实的 `repository` 与 `homepage` 后提交）。
+2. 为当前版本打上与 `orca-plugin.json` 中 `version` 一致的 Tag 并推送：
+   ```sh
+   git tag -a v0.1.0 -m v0.1.0
+   git push origin main
+   git push origin v0.1.0
+   ```
+3. 为仓库添加 `orca-plugin` 主题标签（Topic）：
+   ```sh
+   gh repo edit <owner>/<repo> --add-topic orca-plugin
+   ```
+4. 访问 `https://www.onorca.dev/plugins/<owner>/<repo>` 查看收录与上架状态；若向插件目录（`orca-catalog.json`）提交条目，可运行 `orca plugin release-entry . --json` 生成精确的 Release 条目。
+
+## License
+
+[MIT](LICENSE) © 2026 zhangaolin
